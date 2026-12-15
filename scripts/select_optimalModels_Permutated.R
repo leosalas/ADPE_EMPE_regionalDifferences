@@ -6,12 +6,12 @@ libs<-c("plyr", "dplyr", "raster","sp","sf","rJava","kuenm2", "dismo","ggplot2",
 w<-suppressPackageStartupMessages(lapply(libs, require, character.only = TRUE)); names(w)<-libs
 if(FALSE %in% w){print("***Missing libraries***"); print(paste("Missing:",names(subset(w,w==FALSE))))}
 
-#basepth<-"/home/ubuntu/Workspace/ADPE_EMPE_regionalDifferences/"
-basepth<-"C:/Users/lsalas.INTEGRAL-CORP/git/ADPE_EMPE_regionalDifferences/"
+basepth<-"/home/ubuntu/Workspace/ADPE_EMPE_regionalDifferences/"
+#basepth<-"C:/Users/lsalas.INTEGRAL-CORP/git/ADPE_EMPE_regionalDifferences/"
 
 source(paste0(basepth,"scripts/dataprep_utils.R"))
-#permresultspth<-"/home/ubuntu/Workspace/results/ADPE_EMPE_regionalDifferences/permutationResults/"
-permresultspth<-"C:/Users/lsalas.INTEGRAL-CORP/OneDrive - Integral Consulting Inc/HTH/Documents/ADPE_EMPE_regionalDifferences/permutationResults/"
+permresultspth<-"/home/ubuntu/Workspace/results/ADPE_EMPE_regionalDifferences/permutationResults/"
+#permresultspth<-"C:/Users/lsalas.INTEGRAL-CORP/OneDrive - Integral Consulting Inc/HTH/Documents/ADPE_EMPE_regionalDifferences/permutationResults/"
 
 ###############################################################################################
 species<-c("ADPE","EMPE")
@@ -21,11 +21,11 @@ extents<-c("RS","EA","NONE")
 
 # Running all permutations will require a lot of memory. We should do this one species at the time, and keep the resulting data files separate.
 sttm<- Sys.time()
-nperm=10
+nperm=1000
 for(extent in extents){
 	extval<-ifelse(extent=="NONE",NA,extent)
 	for(spp in species){
-		print(paste("Running permutations for species:",spp))
+		print(paste("Running permutations for species:",spp,"with extent:",extent))
 		permutationResults<-get_PermutationResults(spp, seasons, sources, basepth, nperm, gridExtent=extval)
 			
 		save(permutationResults,

@@ -413,3 +413,225 @@ summarize_speciesPermutationResults<-function(filepth){
     
     return(list(permutationSummaryPredsdf=permutationSummaryPredsdf, permutationSummaryThresholdsdf=permutationSummaryThresholdsdf))
 }
+
+#######################################################################################################
+## The functions below are for data where at-sea and biologging have been combined in the same "presence" dataset a-priori
+## This function uses the evaluation function from dismo to calculate thresholds, either from the same data or from an alternate survey method
+# Arguments:
+# sppPresence is the presence data.frame for the species, season, and survey method
+# envdata is the environmental data.frame for the season
+# sppmodel is the fitted maxent model for the species, season, and survey method
+# species is the name of the species modeled
+# season is the season modeled
+findPlot_threshold_combined<-function(sppPresence, envdata, sppmodel, species, season, plotit=TRUE, ...){
+	# Get and report the number of presence records
+	nPres<-nrow(sppPresence)
+	
+	# Add presence to the env data.frame
+	pbenv<-addPresence_pseudoAbs(df=sppPresence,env=envdata)
+		
+	# Scale the data
+	scaledata<-scaleEnvData(envprep=pbenv)
+	
+	presence_recs<-scaledata$envprep[scaledata$envprep$pb==1,]
+	background_recs<-scaledata$envprep[scaledata$envprep$pb==0,]
+	
+	# Predict model values at presence locations
+	pres_preds <- predict(sppmodel, presence_recs)
+	
+	# Predict model values at background locations
+	bg_preds <- predict(sppmodel, background_recs)
+	
+	# Evaluate thresholds
+	model_eval<-evaluate(p=pres_preds, a=bg_preds,model=sppmodel)
+	
+	thresh_eval <- threshold(model_eval)
+	
+	ttl<-paste0("Threshold:",species,", ",season)
+	
+	presence_recs$source_preds<-pres_preds
+	background_recs$source_preds<-bg_preds
+	
+	if(plotit==TRUE){
+        presences_plot<-ggplot(presence_recs, aes(x=source_preds)) + geom_histogram(fill="dark blue") + 
+                geom_vline(xintercept=thresh_eval$kappa, color="red") + geom_vline(xintercept=thresh_eval$spec_sens, color="green") + 
+                theme_bw() + labs(x="Prediction probability",y="Number of records", title=paste0(ttl,", known presences"))
+                
+        absences_plot<-ggplot(background_recs, aes(x=source_preds)) + geom_histogram(fill="dark blue") + 
+                geom_vline(xintercept=thresh_eval$kappa, color="red") + geom_vline(xintercept=thresh_eval$spec_sens, color="green") + 
+                theme_bw() + labs(x="Prediction probability",y="Number of records", title=paste0(ttl,", pseudoabsences"))
+        
+        dev.new();print(presences_plot)
+        dev.new();print(absences_plot)
+    }else{
+		presences_plot<-NULL
+        absences_plot<-NULL
+	}
+	
+	result<-list(presenceCount=nPres, thresh_eval=thresh_eval, scaledata=scaledata, presences_plot=presences_plot, absences_plot=absences_plot, sppmodel=sppmodel)
+	return(result)
+}
+
+## This function makes predictions, calculates threhsold, and creates the shapefile of the hurdled predictions
+# Arguments:
+# sppPresence is the species presence data.frame for the species and season
+# envdata is the environmental data.frame for the season
+# species is the name of the species modeled
+# season is the season modeled
+# sppmodel is the fitted maxent model for the species, season, and survey method
+# threshold is the thrseshold to use. Options include: spec_sens (default), kappa, no_omission, prevalence, equal_sens_spec, and sensitivity
+# nosave is a boolean indicating whether to save the results or not; if not, we will not generate plots or shapefiles and return the threshold value and scaledEnvData instead
+make_predsThresholdShapefile_combined<-function(sppPresence, envdata, species, season, sppmodel, basepth, threshold="spec_sens",nosave=FALSE, ...){
+	
+	plotit<-ifelse(nosave==TRUE,FALSE,TRUE) # If we are not saving the results, we will not generate plots or shapefiles, and we will return the threshold value and scaledEnvData instead
+	
+    results<-findPlot_threshold_combined(sppPresence=sppPresence, envdata=envdata, sppmodel=sppmodel, species=species, season=season, plotit=plotit)
+    
+    if(inherits(results,"try-error")){
+        errormsg<-paste("Error: could not find threshold for species",species,"in season",season,"for survey method",source)
+        if(altSource){errormsg<-paste0(errormsg," and alternate survey method ")}
+        class(errormsg)<-"try-error"
+    	return(errormsg)
+    }else{
+		# Retrieve the threshold value
+		thresholdVal<-as.numeric(results$thresh_eval[threshold])
+		
+		## Now we predict to envdata, and threshold the predictions to get a binary map of suitable habitat
+		scaledEnvdata<-results$scaledata$envprep
+		scaledEnvdata$preds<-predict(sppmodel,scaledEnvdata)
+		
+		if(nosave==FALSE){
+			scaledEnvdata$Present<-ifelse(scaledEnvdata$preds>=thresholdVal,1,0) # threshold the predictions to get a binary map of suitable habitat
+			save(results, file=paste0(basepth,"results/thresholds/combinedData_",species,"_",season,".RData"))
+			# Now we convert to a shapefile
+			sf_preds<-st_as_sf(scaledEnvdata[,c("Longitude","Latitude","preds","Present")], coords = c("Longitude", "Latitude"), crs = 4326)
+			st_write(sf_preds, 
+                paste0(basepth,"results/shapefiles/combinedData_",species,"_",season,"_",threshold,".shp"), delete_layer = TRUE)
+			
+			# report success
+			successmsg<-paste0("Successfully made predictions, calculated threshold, and created shapefile for ",
+						species," in season ",season," using the ",threshold," for thresholding.")
+			return(successmsg)
+		}else{}
+		
+		scaledEnvdata<-scaledEnvdata[,c("Longitude","Latitude","preds")]; rownames(scaledEnvdata)<-NULL
+		return(list(thresholdVal=thresholdVal, scaledEnvdata=scaledEnvdata))
+	}
+}
+
+
+fit_maxentModel_combined<-function(envdata, presence){
+	
+	# Scale the data
+	scaledData<-as.data.frame(scale(envdata[,which(!names(envdata) %in% c("PageNam","Longitude","Latitude"))]))
+	scaledData$Longitude<-envdata$Longitude; scaledData$Latitude<-envdata$Latitude
+		
+	# Must convert scaledData to a SpatialGridDataFrame for maxent
+	sf_scaledData<-st_as_sf(scaledData, coords = c("Longitude", "Latitude"), crs = 4326)
+	sp_scaledData<-as(sf_scaledData, "Spatial")
+	sp_pixels <- SpatialPixelsDataFrame(sp_scaledData, 
+	                                    tolerance = 0.483054, # Set slightly above 0.483053
+	                                    data = sp_scaledData@data)
+	sp_gridScaledData <- as(sp_pixels, "SpatialGridDataFrame")
+	
+	# Must also convert the presence data to a SpatialPointsDataFrame
+	sf_presence<-st_as_sf(presence, coords = c("Longitude", "Latitude"), crs = 4326)
+	sp_presence<-as(sf_presence, "Spatial")
+	
+	# Fit the model This we permute 1,000 times
+	sppmodel<-maxent(sp_gridScaledData, sp_presence)
+	
+	return(sppmodel)
+}
+
+## Function to develop a list with a set of permutations of predictions from the best model for a specific species, as well as the threshold estimate for each permutation.
+# spp is the species for which to run the permutations
+# seasons is a vector of seasons for which to run the permutations
+# basepth is the base path to the data
+# nperm is the number of permutations to run
+# gridExtent is a named subsetting extent for the environmental grid, with values "RS" or "EA"
+get_PermutationResults_combined<-function(spp, seasons, basepth, nperm){
+	
+	# Loop through each season
+	permuted_PredictionsThresholds<-llply(seasons, function(seasonVal, nperm, spp, basepth, fit_maxentModel_combined, make_predsThresholdShapefile_combined,findPlot_threshold_combined){
+		print(paste("Species:",spp,"Season:",seasonVal))
+		ee<-try(load(paste0(basepth,"data/EnvGrid_",seasonVal,".RData")),silent=T)
+		if(inherits(ee,"try-error")){
+		    stop(paste("Error loading environmental grid for season:",seasonVal))
+		}
+		season_envdata<-envdata
+		ppAtSea<-try(load(paste0(basepth,"data/Presence_AtSea_",seasonVal,".RData")),silent=T)
+		if(inherits(ppAtSea,"try-error")){
+		    stop(paste("Error loading At-Sea data for season:",seasonVal))
+		}
+		presenceAtSea<-subset(presence, !is.na(Longitude) & !is.na(Latitude))
+		
+		ppBiolg<-try(load(paste0(basepth,"data/Presence_Biologging_",seasonVal,".RData")),silent=T)
+		if(inherits(ppBiolg,"try-error")){
+		    stop(paste("Error loading Biologging data for season:",seasonVal))
+		}
+		presenceBiolg<-subset(presence, !is.na(Longitude) & !is.na(Latitude))
+		
+		# Get the presence data for the species
+		presence<-unique(rbind(presenceAtSea[presenceAtSea$Species==spp,], presenceBiolg[presenceBiolg$Species==spp,]))
+				
+		# Loop through permutations
+		permutationFit<-llply(1:nperm, function(i, spp, seasonVal, basepth, envdata, presence, fit_maxentModel_combined, make_predsThresholdShapefile_combined){
+			sppmodel<-fit_maxentModel_combined(envdata, presence)
+			
+			## Find the threshold
+			# To find the threshold with an ideal approach, we predict to the same species and season. 
+			predres<-make_predsThresholdShapefile_combined(sppPresence=presence, envdata=envdata, species=spp, season=seasonVal, sppmodel=sppmodel, basepth=basepth, 
+													threshold="spec_sens",nosave=TRUE)
+						#sppPresence, envdata, species, season, sppmodel, threshold="spec_sens",nosave=FALSE
+			# We get the threshold value and the scaledEnvdata data.frame with the prediction values
+			threshold_value<-predres$thresholdVal
+			predsdf<-predres$scaledEnvdata
+			predsdf$species<-spp; predsdf$season<-seasonVal
+			predsdf$species<-as.factor(predsdf$species); predsdf$season<-as.factor(predsdf$season)
+			return(list(threshold_value=threshold_value, predsdf=predsdf))
+		}, spp=spp, season=seasonVal, basepth=basepth, envdata=season_envdata, presence=presence, 
+				fit_maxentModel_combined=fit_maxentModel_combined, make_predsThresholdShapefile_combined=make_predsThresholdShapefile_combined)
+		# PernutationFit is a list with nperm elements, each containing a list with threshold_value and predsdf for that permutation
+	}, nperm=nperm, spp=spp, basepth=basepth, fit_maxentModel_combined=fit_maxentModel_combined, 
+		make_predsThresholdShapefile_combined=make_predsThresholdShapefile_combined,findPlot_threshold_combined=findPlot_threshold_combined)
+	#permuted_PredictionsThresholds is a list with length equal to the number of seasons, each element containing a list with nperm PernutationFit elements
+	names(permuted_PredictionsThresholds)<-seasons
+	return(permuted_PredictionsThresholds)
+}
+
+## Function to summarize permutation results
+summarize_speciesPermutationResults_combined<-function(filepth){
+	load(filepth)
+	permutationPredsdf<-ldply(permutationResults, function(permiter){
+        seasondf<-ldply(permiter, function(seasonperm){ # There will b2 2 seasons
+            pdf<-seasonperm$predsdf; pdf<-data.table(pdf)
+                return(pdf)
+        })
+        return(seasondf)
+    })
+    permutationSummaryPredsdf<-permutationPredsdf %>% dplyr::summarize(.by=c(Longitude,Latitude,species,season), meanPred=mean(preds, na.rm=T), sdPreds=sd(preds, na.rm=T))
+    
+    permutationThresholdsdf<-ldply(permutationResults, function(permiter){
+        seasondf<-ldply(permiter, function(seasonperm){ # There will b2 2 seasons
+            tdf<-data.frame(species=seasonperm$predsdf$species[1], season=seasonperm$predsdf$season[1], threshold_value=seasonperm$threshold_value)
+            return(tdf)
+        })
+        return(seasondf)
+    })
+    permutationSummaryThresholdsdf<-permutationThresholdsdf %>% dplyr::summarize(.by=c(species,season), meanThreshold=mean(threshold_value, na.rm=T), sdThreshold=sd(threshold_value, na.rm=T))
+    
+    # We have the thresholds by season and the predictions by season, so we apply the mean threshold to the mean predictions for each season to obtain a 0/1 prediction for each season
+    permutationSummaryPredsdf$binaryPred<-ifelse(permutationSummaryPredsdf$meanPred>=permutationSummaryThresholdsdf$meanThreshold[match(paste0(permutationSummaryPredsdf$species,permutationSummaryPredsdf$season), paste0(permutationSummaryThresholdsdf$species,permutationSummaryThresholdsdf$season))],1,0)
+    
+    return(list(permutationSummaryPredsdf=permutationSummaryPredsdf, permutationSummaryThresholdsdf=permutationSummaryThresholdsdf))
+}
+
+
+
+
+
+
+
+
+
