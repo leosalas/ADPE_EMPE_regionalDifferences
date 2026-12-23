@@ -50,7 +50,7 @@ for(spp in species){
         ggsave(paste0(basepth,"results/visualizations/RossSea_probPresence_",spp,"_",seasonVal,".png"), width = 10, height = 6)
         
         # East Antarctica:
-        EAmeansdf<- meansdf %>% filter(Longitude >= 50 | Longitude <= 130)
+        EAmeansdf<- meansdf %>% filter(Longitude >= 50 & Longitude <= 130)
         EApts<-st_as_sf(EAmeansdf,coords = c("Longitude", "Latitude"),crs = 4326)
          
         ggplot(EApts) +
