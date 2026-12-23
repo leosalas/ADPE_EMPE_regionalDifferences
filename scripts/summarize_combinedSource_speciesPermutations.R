@@ -7,7 +7,7 @@
 
 # Returning mean and std threshold, mean preds, and thresholded preds. Optionally also save the shapefile
 # Get the predictions and thresholds from the permutations.
-libs<-c("plyr", "dplyr", "raster","sp","sf","rJava","kuenm2", "dismo","ggplot2","data.table")
+libs<-c("plyr", "dplyr", "raster","sp","sf","ggplot2","data.table","rnaturalearth","rnaturalearthdata","viridis")
 w<-suppressPackageStartupMessages(lapply(libs, require, character.only = TRUE)); names(w)<-libs
 if(FALSE %in% w){print("***Missing libraries***"); print(paste("Missing:",names(subset(w,w==FALSE))))}
 
@@ -23,6 +23,9 @@ savepth<-"C:/Users/lsalas.INTEGRAL-CORP/OneDrive - Integral Consulting Inc/HTH/D
 
 seasons<-c("Breakup","IceMinimum")
 species<-c("ADPE","EMPE")
+
+# Will need the Antarctica coastline for plotting
+antarctica<-ne_countries(country="Antarctica",returnclass="sf")
 
 stt<-Sys.time()
 for(spp in species){
@@ -41,18 +44,41 @@ for(spp in species){
 	for(seasonVal in seasons){
 		sppScenariodf<-subset(spppredsdf, season==seasonVal )
         if(nrow(sppScenariodf)>0){
+			
+			# bin the probabilities
+			sppScenariodf$binPred <- cut(
+				sppScenariodf$meanPred,
+				breaks=c(-Inf, 0.6, 0.7, 0.8, 0.9, Inf),
+				labels=c("0", "0.6-0.7", "0.7-0.8", "0.8-0.9", ">0.9"),
+				right=FALSE
+			)
+			
+			# Must subset the predictions to the Ross Sea and to East Antarctica separately
+			RSsppScenariodf<-subset(sppScenariodf, Longitude >= 165 | Longitude <= -120)
+			EAsppScenariodf<-subset(sppScenariodf, Longitude >= 50 & Longitude <= 130)
+            
             # Now we convert to a shapefile
-            sf_preds<-st_as_sf(sppScenariodf, coords = c("Longitude", "Latitude"), crs = 4326)
-            st_write(sf_preds, 
-                paste0(savepth,"permutationResults/shapefilesPermuted_combined/combinedSource_",spp,"_",seasonVal,"_permuted.shp"), delete_layer = TRUE)
+            # Ross Sea
+            RSsf_preds<-st_as_sf(RSsppScenariodf, coords = c("Longitude", "Latitude"), crs = 4326)
+            st_write(RSsf_preds, 
+                paste0(savepth,"permutationResults/shapefilesPermuted_combined/RossSea_combinedSource_",spp,"_",seasonVal,"_permuted.shp"), delete_layer = TRUE)
                 
-            ggplot(sf_preds) +
-                geom_sf(aes(color = meanPred)) +
-                coord_sf(crs = st_crs(3031)) +
-                labs(title = paste("Probability of Presence for", spp, "during", seasonVal),
-                     x = "", y = "", color = "Prob. Presence") +
-                theme_minimal()
-        	ggsave(paste0(basepth,"results/visualizations/combinedSource_probPresence_",spp,"_",seasonVal,".png"), width = 10, height = 6)
+            ggplot() + geom_sf(data = RSsf_preds, aes(color = binPred), size = 2) +
+				geom_sf(data = antarctica,fill = NA,color = "black",linewidth = 0.5) +
+				scale_color_manual(values = c("0" = "white","0.6-0.7" = "yellow","0.7-0.8" = "orange","0.8-0.9" = "red",">0.9" = "purple")) +
+				coord_sf(crs = st_crs(3031))
+        	ggsave(paste0(basepth,"results/visualizations/RossSea_combinedSource_probPresence_",spp,"_",seasonVal,".png"), width = 10, height = 6)
+        	
+        	# East Antarctica
+            EAsf_preds<-st_as_sf(EAsppScenariodf, coords = c("Longitude", "Latitude"), crs = 4326)
+            st_write(EAsf_preds, 
+                paste0(savepth,"permutationResults/shapefilesPermuted_combined/EastAntarctica_combinedSource_",spp,"_",seasonVal,"_permuted.shp"), delete_layer = TRUE)
+                
+            ggplot() + geom_sf(data = EAsf_preds, aes(color = binPred), size = 2) +
+				geom_sf(data = antarctica,fill = NA,color = "black",linewidth = 0.5) +
+				scale_color_manual(values = c("0" = "white","0.6-0.7" = "yellow","0.7-0.8" = "orange","0.8-0.9" = "red",">0.9" = "purple")) +
+				coord_sf(crs = st_crs(3031))
+			ggsave(paste0(basepth,"results/visualizations/EastAntarctica_combinedSource_probPresence_",spp,"_",seasonVal,".png"), width = 10, height = 6)
         }else{
 			print(paste("No data for species:",spp,"season:",seasonVal))
 		}

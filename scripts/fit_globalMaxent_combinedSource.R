@@ -8,7 +8,6 @@ libs<-c("plyr", "dplyr", "raster","sp","sf","rJava","kuenm2", "dismo","ggplot2",
 w<-suppressPackageStartupMessages(lapply(libs, require, character.only = TRUE)); names(w)<-libs
 if(FALSE %in% w){print("***Missing libraries***"); print(paste("Missing:",names(subset(w,w==FALSE))))}
 
-#basepth<-"/home/ubuntu/Workspace/ADPE_EMPE_regionalDifferences/"
 #basepth<-"C:/Users/lsalas.INTEGRAL-CORP/git/ADPE_EMPE_regionalDifferences/"
 basepth<-"/home/ubuntu/Workspace/ADPE_EMPE_regionalDifferences/"
 #permresultspth<-"C:/Users/lsalas.INTEGRAL-CORP/OneDrive - Integral Consulting Inc/HTH/Documents/ADPE_EMPE_regionalDifferences/permutationResults/combined_Global/"
@@ -19,7 +18,7 @@ source(paste0(basepth,"scripts/dataprep_utils.R"))
 ###############################################################################################
 species<-c("ADPE","EMPE")
 seasons<-c("Breakup","IceMinimum")
-nperm<-2
+nperm<-1000
 
 ## Let's do one example for one species and then we can loop through both seasons and species.
 for(spp in species){
