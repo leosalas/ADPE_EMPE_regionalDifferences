@@ -19,15 +19,14 @@ permutationspth<-"/home/ubuntu/Workspace/results/ADPE_EMPE_regionalDifferences/p
 savepth<-"/home/ubuntu/Workspace/results/ADPE_EMPE_regionalDifferences/post_hoc/"
 
 seasons<-c("Breakup","IceMinimum")
-sources<-c("AtSea","Biologging")
 species<-c("ADPE","EMPE")
-#region<-"_NONE"
+
 
 stt<-Sys.time()
 for(spp in species){
 	print(paste("Summarizing permutation results for species:",spp))
 	spppath<-paste0(permutationspth,spp,"_permuted_PredictionsThresholds.RData")
-	summaryResults<-summarize_speciesPermutationResults(filepth=spppath)
+	summaryResults<-summarize_speciesPermutationResults_combined(filepth=spppath)
 	# Because this is by species, each summaryResults will include two tables: permutationSummaryPredsdf and permutationSummaryThresholdsdf
 	# permutationSummaryPredsdf has the data for the 4 scenarios, so we must split among them
 	# permutationSummaryThresholdsdf has 4 rows (or as many as scenarios modeled) - we extract from each the threshold, but we also shoud collate into a single table for the Appendix
@@ -38,21 +37,19 @@ for(spp in species){
 	#thresholdsResults<-rbind(thresholdsResults,sppthreshdf)
 	# We have results for 2-4 scenarions. Must split the spppredsdf into separate scenarios
 	for(seasonVal in seasons){
-		for(sourceVal in sources){
-            sppScenariodf<-subset(spppredsdf, season==seasonVal & source==sourceVal)
-            if(nrow(sppScenariodf)>0){
-                # Apply threshold to the scenario
-            	thrval<-sppthreshdf$meanThreshold[sppthreshdf$season==seasonVal & sppthreshdf$source==sourceVal]
-            	sppScenariodf$Present<-ifelse(sppScenariodf$meanPred>=thrval,1,0)
-            	save(sppScenariodf, file=paste0(savepth,"thresholdsPermuted/Same_Source_threshold_",spp,"_",seasonVal,"_",sourceVal,".RData"))
-            	# Now we convert to a shapefile
-                sf_preds<-st_as_sf(sppScenariodf, coords = c("Longitude", "Latitude"), crs = 4326)
-                st_write(sf_preds, 
-                    paste0(savepth,"shapefilesPermuted/Same_Source_threshold_",spp,"_",seasonVal,"_",sourceVal,"permuted.shp"), delete_layer = TRUE)
-            }else{
-				print(paste("No data for species:",spp,"season:",seasonVal,"source:",sourceVal))
-			}
-        }
+        sppScenariodf<-subset(spppredsdf, season==seasonVal)
+        if(nrow(sppScenariodf)>0){
+            # Apply threshold to the scenario
+        	thrval<-sppthreshdf$meanThreshold[sppthreshdf$season==seasonVal]
+        	sppScenariodf$Present<-ifelse(sppScenariodf$meanPred>=thrval,1,0)
+        	save(sppScenariodf, file=paste0(savepth,"thresholdsPermuted/Same_Source_threshold_",spp,"_",seasonVal,".RData"))
+        	# Now we convert to a shapefile
+            sf_preds<-st_as_sf(sppScenariodf, coords = c("Longitude", "Latitude"), crs = 4326)
+            st_write(sf_preds, 
+                paste0(savepth,"shapefilesPermuted/Same_Source_threshold_",spp,"_",seasonVal,"_permuted.shp"), delete_layer = TRUE)
+        }else{
+			print(paste("No data for species:",spp,"season:",seasonVal))
+		}
 	}
 }
 edt<-Sys.time()

@@ -384,33 +384,6 @@ get_PermutationResults<-function(spp, seasons, sources, basepth, nperm, gridExte
 	return(permuted_PredictionsThresholds)
 }
 
-## Function to summarize permutation results
-summarize_speciesPermutationResults<-function(filepth){
-	load(filepth)
-	permutationPredsdf<-ldply(permutationResults, function(permiter){ # There will b2 2 seasons
-        seasondf<-ldply(permiter, function(seasonperm){ # There will be 1000 permutations for the season
-            pdf<-seasonperm$predsdf; pdf<-data.table(pdf)
-            return(pdf)
-        })
-        return(seasondf)
-    })
-    permutationSummaryPredsdf<-permutationPredsdf %>% dplyr::summarize(.by=c(Longitude,Latitude,species,season), 
-    				meanPred=mean(preds, na.rm=T), sdPreds=sd(preds, na.rm=T))
-    print("Here")
-    permutationThresholdsdf<-ldply(permutationResults, function(permiter){ # There will b2 2 seasons
-        seasondf<-ldply(permiter, function(seasonperm){ # There will be 1000 permutations for the season
-            tdf<-data.frame(species=seasonperm$predsdf$species[1], season=seasonperm$predsdf$season[1],  
-               				threshold_value=seasonperm$threshold_value)
-            return(tdf)
-            
-        })
-        return(seasondf)
-    })
-    permutationSummaryThresholdsdf<-permutationThresholdsdf %>% 
-    			dplyr::summarize(.by=c(species,season), meanThreshold=mean(threshold_value, na.rm=T), sdThreshold=sd(threshold_value, na.rm=T))
-    
-    return(list(permutationSummaryPredsdf=permutationSummaryPredsdf, permutationSummaryThresholdsdf=permutationSummaryThresholdsdf))
-}
 
 #######################################################################################################
 ## The functions below are for data where at-sea and biologging have been combined in the same "presence" dataset a-priori
@@ -608,14 +581,14 @@ summarize_speciesPermutationResults_combined<-function(filepth){
         })
         return(seasondf)
     })
-    permutationSummaryPredsdf<-permutationPredsdf %>% dplyr::summarize(.by=c(Longitude,Latitude,species,season), meanPred=mean(preds, na.rm=T), sdPreds=sd(preds, na.rm=T))
-    sppVal<-unique(permutationSummaryPredsdf$species)
+    permutationSummaryPredsdf<-permutationPredsdf %>% 
+    		dplyr::summarize(.by=c(Longitude,Latitude,species,season), meanPred=mean(preds, na.rm=T), sdPreds=sd(preds, na.rm=T))
     
     permutationThresholdsdf<-ldply(permutationResults, function(permseason,sppVal){ # There will be 2 seasons
-        seasondf<-ldply(permseason, function(seasonpermiter,sppVal){ # There will b2 2 seasons
-        	pdf<-seasonpermiter$predsdf; seasonVal<-unique(pdf$season)
+        seasondf<-ldply(permseason, function(seasonpermiter,sppVal){ # There will be 1000 iterations
+        	pdf<-seasonpermiter$predsdf; seasonVal<-unique(pdf$season); speciesVal<-unique(pdf$species)
         	thresholdVal<-seasonpermiter$threshold_value
-            tdf<-data.frame(species=sppVal, season=seasonVal, threshold_value=thresholdVal)
+            tdf<-data.frame(species=speciesVal, season=seasonVal, threshold_value=seasonperm$threshold_value)
             return(tdf)
         }, sppVal=sppVal)
         return(seasondf)
