@@ -21,13 +21,13 @@ savepth<-"/home/ubuntu/Workspace/results/ADPE_EMPE_regionalDifferences/post_hoc/
 seasons<-c("Breakup","IceMinimum")
 sources<-c("AtSea","Biologging")
 species<-c("ADPE","EMPE")
-region<-"_NONE"
+#region<-"_NONE"
 
 stt<-Sys.time()
 for(spp in species){
 	print(paste("Summarizing permutation results for species:",spp))
 	spppath<-paste0(permutationspth,spp,"_permuted_PredictionsThresholds.RData")
-	summaryResults<-summarize_speciesPermutationResults(spppath)
+	summaryResults<-summarize_speciesPermutationResults(filepth=spppath)
 	# Because this is by species, each summaryResults will include two tables: permutationSummaryPredsdf and permutationSummaryThresholdsdf
 	# permutationSummaryPredsdf has the data for the 4 scenarios, so we must split among them
 	# permutationSummaryThresholdsdf has 4 rows (or as many as scenarios modeled) - we extract from each the threshold, but we also shoud collate into a single table for the Appendix

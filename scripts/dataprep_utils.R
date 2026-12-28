@@ -387,29 +387,27 @@ get_PermutationResults<-function(spp, seasons, sources, basepth, nperm, gridExte
 ## Function to summarize permutation results
 summarize_speciesPermutationResults<-function(filepth){
 	load(filepth)
-	permutationPredsdf<-ldply(permutationResults, function(permiter){
-        seasondf<-ldply(permiter, function(seasonperm){ # There will b2 2 seasons
-            sourcedf<-ldply(seasonperm, function(sourceperm){ # 2 survey methods
-                pdf<-sourceperm$predsdf; pdf<-data.table(pdf)
-                return(pdf)
-            })
-            return(sourcedf)
+	permutationPredsdf<-ldply(permutationResults, function(permiter){ # There will b2 2 seasons
+        seasondf<-ldply(permiter, function(seasonperm){ # There will be 1000 permutations for the season
+            pdf<-seasonperm$predsdf; pdf<-data.table(pdf)
+            return(pdf)
         })
         return(seasondf)
     })
-    permutationSummaryPredsdf<-permutationPredsdf %>% dplyr::summarize(.by=c(Longitude,Latitude,species,season,source), meanPred=mean(preds, na.rm=T), sdPreds=sd(preds, na.rm=T))
-    
-    permutationThresholdsdf<-ldply(permutationResults, function(permiter){
-        seasondf<-ldply(permiter, function(seasonperm){ # There will b2 2 seasons
-            sourcedf<-ldply(seasonperm, function(sourceperm){ # 2 survey methods
-                tdf<-data.frame(species=sourceperm$predsdf$species[1], season=sourceperm$predsdf$season[1], source=sourceperm$predsdf$source[1], threshold_value=sourceperm$threshold_value)
-                return(tdf)
-            })
-            return(sourcedf)
+    permutationSummaryPredsdf<-permutationPredsdf %>% dplyr::summarize(.by=c(Longitude,Latitude,species,season), 
+    				meanPred=mean(preds, na.rm=T), sdPreds=sd(preds, na.rm=T))
+    print("Here")
+    permutationThresholdsdf<-ldply(permutationResults, function(permiter){ # There will b2 2 seasons
+        seasondf<-ldply(permiter, function(seasonperm){ # There will be 1000 permutations for the season
+            tdf<-data.frame(species=seasonperm$predsdf$species[1], season=seasonperm$predsdf$season[1],  
+               				threshold_value=seasonperm$threshold_value)
+            return(tdf)
+            
         })
         return(seasondf)
     })
-    permutationSummaryThresholdsdf<-permutationThresholdsdf %>% dplyr::summarize(.by=c(species,season,source), meanThreshold=mean(threshold_value, na.rm=T), sdThreshold=sd(threshold_value, na.rm=T))
+    permutationSummaryThresholdsdf<-permutationThresholdsdf %>% 
+    			dplyr::summarize(.by=c(species,season), meanThreshold=mean(threshold_value, na.rm=T), sdThreshold=sd(threshold_value, na.rm=T))
     
     return(list(permutationSummaryPredsdf=permutationSummaryPredsdf, permutationSummaryThresholdsdf=permutationSummaryThresholdsdf))
 }
