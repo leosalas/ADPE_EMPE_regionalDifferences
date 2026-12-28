@@ -15,8 +15,8 @@ basepth<-"/home/ubuntu/Workspace/ADPE_EMPE_regionalDifferences/"
 source(paste0(basepth,"scripts/dataprep_utils.R"))
 
 ###################################################################################################################################################
-permutationspth<-"/home/ubuntu/Workspace/results/ADPE_EMPE_regionalDifferences/permutationResults/"
-savepth<-"/home/ubuntu/Workspace/results/ADPE_EMPE_regionalDifferences/"
+permutationspth<-"/home/ubuntu/Workspace/results/ADPE_EMPE_regionalDifferences/permutationResults/combined_Global/"
+savepth<-"/home/ubuntu/Workspace/results/ADPE_EMPE_regionalDifferences/post_hoc/"
 
 seasons<-c("Breakup","IceMinimum")
 sources<-c("AtSea","Biologging")
@@ -26,7 +26,7 @@ region<-"_NONE"
 stt<-Sys.time()
 for(spp in species){
 	print(paste("Summarizing permutation results for species:",spp))
-	spppath<-paste0(permutationspth,spp,region,"_permuted_PredictionsThresholds.RData")
+	spppath<-paste0(permutationspth,spp,"_permuted_PredictionsThresholds.RData")
 	summaryResults<-summarize_speciesPermutationResults(spppath)
 	# Because this is by species, each summaryResults will include two tables: permutationSummaryPredsdf and permutationSummaryThresholdsdf
 	# permutationSummaryPredsdf has the data for the 4 scenarios, so we must split among them
