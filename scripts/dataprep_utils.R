@@ -626,7 +626,10 @@ summarize_speciesPermutationResults_combined<-function(filepth){
     					meanThreshold=mean(threshold_value, na.rm=T), sdThreshold=sd(threshold_value, na.rm=T))
     
     # We have the thresholds by season and the predictions by season, so we apply the mean threshold to the mean predictions for each season to obtain a 0/1 prediction for each season
-    permutationSummaryPredsdf$binaryPred<-ifelse(permutationSummaryPredsdf$meanPred>=permutationSummaryThresholdsdf$meanThreshold[match(paste0(permutationSummaryPredsdf$species,permutationSummaryPredsdf$season), paste0(permutationSummaryThresholdsdf$species,permutationSummaryThresholdsdf$season))],1,0)
+    permutationSummaryPredsdf <- permutationSummaryPredsdf %>%
+    								left_join(permutationSummaryThresholdsdf %>%
+    										dplyr::select(species, season, meanThreshold), by = c("species", "season")) %>%
+									mutate(binaryPred = if_else(meanPred >= meanThreshold, 1L, 0L))
     
     return(list(permutationSummaryPredsdf=permutationSummaryPredsdf, permutationSummaryThresholdsdf=permutationSummaryThresholdsdf))
 }
