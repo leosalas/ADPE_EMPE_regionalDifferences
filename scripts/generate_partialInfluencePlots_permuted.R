@@ -182,5 +182,42 @@ elapsedtime<-endtime-sttime; print(paste("Elapsed time for generating partial in
 #save the results to a file
 save(sppResList,file=paste0(basepth,"results/pdPlots/partialInfluence_permutedResults.RData"))
 
+# Now we generate the partial influence plots for each season, region, and variable, combining both species per plot, 
+# and using facet_wrap to plot the 8 or 9 plots per page for a region and season
+# We first combine the results from both species into a single data frame for each season, region and variable, and then generate the plots
+adpeResList<-sppResList[["ADPE"]]; empeResList<-sppResList[["EMPE"]]
+# We will need this too:
+varTranslation<-data.frame(Variable=c("ShfBrkF","Sbntrct","PlrFrnt","bkup_mean","mendpth","AntCrCr","shlf_pr","plnya_prp","cnyn_pr","min_mean"),
+				VariableName=c("Distance to\nShelf Break Front (km)","Distance to\nSubantarctic Front (km)","Distance to\nAntarctic Polar Front (km)","Mean Ice Concentration (%)","Mean Depth (m)",
+				"Distance to Southern\nBoundary ACC (km)","Shelf Proportion","Polynya Proportion","Canyon Proportion","Mean Ice\nConcentration (%)"))
+				
+for(seasonVal in seasons){
+    for(regionVal in c("RS","EA")){
+		vars<-names(adpeResList[[seasonVal]][[regionVal]])
+        pdPlotdf<-ldply(vars,function(varVal, seasonVal, regionVal, adpeResList, empeResList){
+			adpeRes<-adpeResList[[seasonVal]][[regionVal]][[varVal]]; adpeRes$Species<-"ADPE"
+            empeRes<-empeResList[[seasonVal]][[regionVal]][[varVal]]; empeRes$Species<-"EMPE"
+            speciesRes<-rbind(adpeRes,empeRes)
+            speciesRes$Variable<-varVal
+            names(speciesRes)[1]<-"VariableValue"
+            return(speciesRes)
+		},seasonVal=seasonVal, regionVal=regionVal, adpeResList=adpeResList, empeResList=empeResList)
+		pdPlotdf<-merge(pdPlotdf,varTranslation, by="Variable",all.x=TRUE)
+		seasonName<-ifelse(seasonVal=="Breakup","Ice Retreat","Ice Minimum")
+		regionName<-ifelse(regionVal=="RS","the Ross Sea","East Antarctica")
+		titleStr<-paste0("Partial Influence Plots for ",regionName," and the ",seasonName," Period")
+        varplot<-ggplot(pdPlotdf,aes(x=VariableValue)) + 
+					geom_ribbon(aes(ymin=lowerCI,ymax=upperCI,fill=Species),alpha=0.5) + 
+					geom_line(aes(y=meanPred,color=Species),linewidth=1.2) +
+					facet_wrap(~VariableName,scales="free_x") + theme_bw() + 
+					scale_color_manual(name = "Species:", values=c("#00AFBB","#E7B800")) + 
+					scale_fill_manual(name = "Species:", values=c("#00AFBB","#E7B800")) +
+					theme(strip.text = element_text(size = 12)) +
+					labs(x="Variable Value",y="Predicted Habitat Suitability", title=titleStr) + theme(legend.position="bottom")
+		#dev.new();plot(varplot)
+		ggsave(filename=paste0(basepth,"results/pdPlots/partialInfluence_",seasonVal,"_",regionVal,".png"), plot=varplot, width=8, height=8, dpi=300)
+    }
+}
+
 
 
